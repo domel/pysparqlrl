@@ -248,6 +248,7 @@
   function createWorker() {
     if (worker) worker.terminate();
     ready = false;
+    $("spec-draft").hidden = true;
     setRunning(false);
     setRuntimeStatus("Loading Python runtime…");
     worker = new Worker("./worker.js");
@@ -265,6 +266,12 @@
       }
       if (message.type === "ready") {
         ready = true;
+        if (message.runtime.specUrl && message.runtime.specDate) {
+          const draftLink = $("spec-draft");
+          draftLink.href = message.runtime.specUrl;
+          draftLink.textContent = `W3C Working Draft ${message.runtime.specDate}`;
+          draftLink.hidden = false;
+        }
         setRunning(false);
         setRuntimeStatus(`Ready (Pyodide ${message.runtime.pyodide})`, "ready");
         if (["Runtime is initializing…", "Operation cancelled. Restarting runtime…"].includes($("raw-output").textContent)) {

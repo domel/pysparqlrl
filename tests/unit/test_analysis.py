@@ -44,7 +44,7 @@ def test_closed_cycle():
 
 
 def test_data_matching_has_no_runtime_dependencies():
-    rules = parse_rules(P + "RULE {?x :p ?v} WHERE DATA {?x :p ?o SET(?v := 1)}")
+    rules = parse_rules(P + "RULE {?x :p ?v} WHERE GROUND {?x :p ?o SET(?v := 1)}")
     assert not build_dependency_graph(rules).edges
 
 
@@ -55,6 +55,27 @@ def test_head_blank_node_cannot_generate_an_iri():
         (IRI("urn:fixed"), IRI("urn:p"), Variable("v")),
         (BNode("fresh"), IRI("urn:p"), IRI("urn:o")),
     )
+
+
+def test_distinct_head_blank_nodes_cannot_match_one_pattern_variable():
+    rules = parse_rules(P + "RULE { _:a :p _:b } WHERE { ?x :p ?x }")
+    assert not build_dependency_graph(rules).edges
+
+
+def test_group_has_no_dependency_on_head_that_cannot_generate_rdf():
+    rules = parse_rules(
+        P + "RULE { 1 :p ?n } WHERE { GROUP { ?s :p ?o } [ ?n := COUNT(*) ] }"
+    )
+    graph = build_dependency_graph(rules)
+    assert not graph.edges
+    stratify(rules, graph)
+
+
+def test_anonymous_blank_node_cannot_collide_with_explicit_label_before_dot():
+    rules = parse_rules(
+        P + "RULE { :s :out :o } WHERE { [] :p :v FILTER(true) :s :q _:genid0. }"
+    )
+    validate_rules(rules)
 
 
 def test_unification_rejects_recursive_triple_term_substitution():

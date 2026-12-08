@@ -35,7 +35,7 @@ def test_query_parses_data_once(monkeypatch):
     result = query(
         "RULE { ?s <urn:q> ?o } WHERE { ?s <urn:p> ?o }",
         data,
-        "{ ?s <urn:q> <urn:o> NOT DATA { ?s <urn:p> <urn:other> } }",
+        "{ ?s <urn:q> <urn:o> NOT GROUND { ?s <urn:p> <urn:other> } }",
     )
     assert result.boolean
     assert calls == [data]

@@ -1,7 +1,7 @@
 # pysparqlrl
 
 A standalone Python library and command-line processor targeting
-[SPARQL 1.2 RL, W3C Working Draft 19 September 2026](https://www.w3.org/TR/2026/WD-sparql12-rl-20260919/).
+[SPARQL 1.2 RL, W3C Working Draft 7 December 2026](https://www.w3.org/TR/2026/WD-sparql12-rl-20261207/).
 Requires Python 3.11 or later.
 
 ## Install
@@ -157,13 +157,26 @@ Exit codes: 0 success/match, 1 no query match, 2 usage or file I/O error,
 
 Parsing, RDF term handling, validation, dependency analysis, expressions, matching,
 imports, and rule evaluation are separate modules. Positive rules run to a
-fixpoint within each stratum. Rules with `SET` or head blank nodes run once at
-stratum entry. Closed dependency cycles are rejected before inference starts.
-`NOT` is stratified negation as failure. `WHERE DATA` and `NOT DATA` consult the
+fixpoint within each stratum. Rules with `SET`, `GROUP`, head blank nodes, or
+head triple terms containing variables run once at stratum entry. Closed dependency cycles are rejected before inference starts.
+`NOT` is stratified negation as failure. `WHERE GROUND` and `NOT GROUND` consult the
 base graph, so newly inferred triples and rule-set DATA do not enter those matches.
 Body solutions preserve multiplicity; head blank nodes are fresh per solution.
 Finite inverse and sequence paths, RDF collections, property lists, reification,
 annotations, and triple terms are lowered before static analysis.
+
+`GROUP` supports `COUNT` (including `DISTINCT`), `MIN`, `MAX`, and `SUM`.
+Use `BY` to retain grouping keys alongside the aggregate results:
+
+```sparql
+PREFIX : <urn:example:>
+RULE { ?team :memberCount ?count }
+WHERE { GROUP BY ?team { ?team :member ?person } [ ?count := COUNT(*) ] }
+```
+
+For rule sets written against the September draft, replace `WHERE DATA` with
+`WHERE GROUND` and `NOT DATA` with `NOT GROUND`. Standalone `DATA { ... }` blocks
+keep their syntax.
 
 ## Imports and functions
 

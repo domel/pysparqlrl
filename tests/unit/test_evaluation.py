@@ -36,7 +36,7 @@ def test_run_once_blank_node_sharing():
 
 
 def test_data_restricted_matching():
-    rules = "DATA {:a :p :b} RULE {?x :q ?y} WHERE DATA {?x :p ?y}"
+    rules = "DATA {:a :p :b} RULE {?x :q ?y} WHERE GROUND {?x :p ?y}"
     assert len(run(rules)) == 1
     assert len(run(rules, ":a :p :b .")) == 1
 

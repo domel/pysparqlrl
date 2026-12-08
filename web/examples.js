@@ -57,6 +57,42 @@ RULE { ?s :allowed ?o } WHERE { ?s :candidate ?o NOT { ?s :blocked ?o } }`,
     dataFormat: "turtle"
   },
   {
+    id: "group",
+    name: "Group and aggregate",
+    rules: `PREFIX : <http://example/>
+RULE { ?team :memberCount ?count ; :totalHours ?hours } WHERE {
+  GROUP BY ?team { ?team :member ?person . ?person :hours ?h } [
+    ?count := COUNT(DISTINCT ?person), ?hours := SUM(?h)
+  ]
+}`,
+    data: `@prefix : <http://example/> .
+:teamA :member :alice, :bob .
+:alice :hours 3 .
+:bob :hours 5 .`,
+    goal: `PREFIX : <http://example/>
+{ ?team :memberCount ?count ; :totalHours ?hours }`,
+    imports: {},
+    dataFormat: "turtle"
+  },
+  {
+    id: "ground",
+    name: "Base graph matching",
+    rules: `PREFIX : <http://example/>
+DATA { :bob a :Person ; :status :manual }
+RULE { ?person :status :default } WHERE GROUND {
+  ?person a :Person
+  NOT GROUND { ?person :status ?status }
+}`,
+    data: `@prefix : <http://example/> .
+:alice a :Person .
+:bob a :Person .
+:carol a :Person ; :status :manual .`,
+    goal: `PREFIX : <http://example/>
+{ ?person :status :default }`,
+    imports: {},
+    dataFormat: "turtle"
+  },
+  {
     id: "imports",
     name: "In-memory import",
     rules: `IMPORTS <https://example.org/rules/common>`,

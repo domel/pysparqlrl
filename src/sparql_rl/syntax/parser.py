@@ -5,9 +5,11 @@ from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 from sparql_rl.model import (
+    AggregateAssignment,
     AssignmentElement,
     Expression,
     FilterElement,
+    GroupElement,
     NegationElement,
     Rule,
     RuleElement,
@@ -27,6 +29,7 @@ from sparql_rl.rdf.parser import (
     is_keyword_ci_with_extra_boundary,
     skip_ws_comments,
 )
+from sparql_rl.spec_version import SUPPORTED_VERSION_LABELS
 
 BUILTINS = {
     "STR",
@@ -105,7 +108,7 @@ class RuleParser(TurtleParser):
 
     def keyword(self, word: str) -> bool:
         self.ws()
-        if not is_keyword_ci_with_extra_boundary(self.scanner, word, "{}()<>?\"'"):
+        if not is_keyword_ci_with_extra_boundary(self.scanner, word, "{}()<>?$*\"'"):
             return False
         for _ in word:
             self.scanner.advance()
@@ -223,7 +226,7 @@ class RuleParser(TurtleParser):
 
     def parse_verb(self, allow_a: bool) -> IRI:
         # W3C [72]-[75]: finite inverse and sequence paths.
-        if not self.path_allowed or self.context not in ("body", "negation"):
+        if not self.path_allowed or self.context not in ("body", "negation", "group"):
             return self.simple_verb(allow_a)
         steps: list[tuple[IRI, bool]] = []
         while True:
@@ -277,7 +280,7 @@ class RuleParser(TurtleParser):
             if self.scanner.peek() == "@":
                 self.scanner.error("Turtle directives are not rule-set directives")
             if self.keyword("VERSION"):
-                if self.parse_version_specifier() != "1.2":
+                if self.parse_version_specifier() not in SUPPORTED_VERSION_LABELS:
                     self.scanner.error("unsupported VERSION")
             elif self.parse_directive_if_present():
                 pass
@@ -294,7 +297,7 @@ class RuleParser(TurtleParser):
                 head = self.block("head")
                 if not self.keyword("WHERE"):
                     self.scanner.error("expected WHERE")
-                data_only = self.keyword("DATA")
+                data_only = self.keyword("GROUND")
                 body = self.block("body")
                 rules.append(
                     Rule(
@@ -322,16 +325,16 @@ class RuleParser(TurtleParser):
         elements: list[RuleElement] = []
         while not self.scanner.consume("}"):
             self.ws()
-            if context in ("body", "negation") and self.keyword("FILTER"):
+            if context in ("body", "negation", "group") and self.keyword("FILTER"):
                 elements.append(FilterElement(self.constraint()))
             elif context == "body" and self.keyword("NOT"):
-                data_only = self.keyword("DATA")
+                data_only = self.keyword("GROUND")
                 elements.append(NegationElement(self.block("negation"), data_only))
-            elif context == "body" and self.keyword("SET"):
+            elif context == "body" and self.keyword("GROUP"):
+                elements.append(self.group())
+            elif context in ("body", "group") and self.keyword("SET"):
                 self.expect("(")
-                variable = self.parse_var_or_iri()
-                if not isinstance(variable, Variable):
-                    self.scanner.error("SET target must be a variable")
+                variable = self.require_variable()
                 self.expect(":=")
                 expression = self.expression()
                 self.expect(")")
@@ -347,7 +350,7 @@ class RuleParser(TurtleParser):
                     and not self.scanner.consume(".")
                     and not any(
                         is_keyword_ci_with_extra_boundary(self.scanner, word, "(")
-                        for word in ("FILTER", "SET", "NOT")
+                        for word in ("FILTER", "SET", "NOT", "GROUP")
                     )
                 ):
                     self.scanner.error("expected '.' between triple patterns")
@@ -358,6 +361,56 @@ class RuleParser(TurtleParser):
         self.context = previous
         self.ws()
         return tuple(elements)
+
+    def require_variable(self) -> Variable:
+        self.ws()
+        if self.scanner.peek() not in ("?", "$"):
+            self.scanner.error("expected variable")
+        variable = self.parse_var_or_iri()
+        assert isinstance(variable, Variable)
+        return variable
+
+    def group(self) -> GroupElement:
+        keys = []
+        if self.keyword("BY"):
+            keys.append(self.require_variable())
+            self.ws()
+            while self.scanner.peek() in ("?", "$"):
+                keys.append(self.require_variable())
+                self.ws()
+        body = self.block("group")
+        self.expect("[")
+        assignments = []
+        if not self.scanner.consume("]"):
+            while True:
+                variable = self.require_variable()
+                self.expect(":=")
+                function = next(
+                    (
+                        name
+                        for name in ("COUNT", "MIN", "MAX", "SUM")
+                        if self.keyword(name)
+                    ),
+                    None,
+                )
+                if function is None:
+                    self.scanner.error("expected COUNT, MIN, MAX or SUM")
+                assert function is not None
+                self.expect("(")
+                distinct = function == "COUNT" and self.keyword("DISTINCT")
+                argument = (
+                    None
+                    if function == "COUNT" and self.scanner.consume("*")
+                    else self.require_variable()
+                )
+                self.expect(")")
+                assignments.append(
+                    AggregateAssignment(variable, function, argument, distinct)
+                )
+                if not self.scanner.consume(","):
+                    break
+            self.expect("]")
+        return GroupElement(tuple(keys), body, tuple(assignments))
 
     def expression(self, minimum: int = 0) -> Expression | Node:
         self.ws()

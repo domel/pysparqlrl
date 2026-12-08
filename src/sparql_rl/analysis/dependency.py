@@ -4,13 +4,15 @@ from dataclasses import dataclass
 from enum import Enum
 
 from sparql_rl.model import (
+    GroupElement,
     NegationElement,
     RuleSet,
     TriplePatternElement,
     Variable,
     is_run_once,
 )
-from sparql_rl.rdf.parser import BNode, Node, Triple, TripleTerm
+from sparql_rl.rdf.parser import IRI, BNode, Node, Triple, TripleTerm
+from sparql_rl.rdf.terms import is_rdf_triple, make_triple_term
 
 
 class Label(str, Enum):
@@ -24,8 +26,12 @@ class DependencyGraph:
 
 
 def compatible(pattern: Triple, template: Triple) -> bool:
-    """Unify with disjoint variable scopes, preserving repeated occurrences."""
+    """Test whether the pattern and template can unify to a concrete RDF triple."""
     bindings: dict[tuple[int, Node], tuple[int, Node]] = {}
+
+    def is_variable(item: tuple[int, Node]) -> bool:
+        side, term = item
+        return isinstance(term, Variable) or (side == 0 and isinstance(term, BNode))
 
     def resolve(item: tuple[int, Node]) -> tuple[int, Node]:
         while item in bindings:
@@ -46,19 +52,12 @@ def compatible(pattern: Triple, template: Triple) -> bool:
         left, right = resolve(left), resolve(right)
         if left == right:
             return True
-        for blank, other in ((left, right), (right, left)):
-            if (
-                blank[0] == 1
-                and isinstance(blank[1], BNode)
-                and not isinstance(other[1], (Variable, BNode))
-            ):
-                return False
-        if isinstance(left[1], (Variable, BNode)):
+        if is_variable(left):
             if occurs(left, right):
                 return False
             bindings[left] = right
             return True
-        if isinstance(right[1], (Variable, BNode)):
+        if is_variable(right):
             if occurs(right, left):
                 return False
             bindings[right] = left
@@ -74,7 +73,28 @@ def compatible(pattern: Triple, template: Triple) -> bool:
             )
         return a == b
 
-    return all(unify((0, a), (1, b)) for a, b in zip(pattern, template))
+    if not all(unify((0, a), (1, b)) for a, b in zip(pattern, template)):
+        return False
+
+    def instantiate(item: tuple[int, Node]) -> Node:
+        resolved = resolve(item)
+        side, node = resolved
+        if is_variable(resolved):
+            # An unconstrained variable can be an IRI in any RDF position.
+            return IRI("urn:sparql-rl:unbound")
+        if isinstance(node, TripleTerm):
+            return make_triple_term(
+                instantiate((side, node.subject)),
+                instantiate((side, node.predicate)),
+                instantiate((side, node.object)),
+            )
+        return node
+
+    try:
+        s, p, o = (instantiate((1, node)) for node in template)
+        return is_rdf_triple((s, p, o))
+    except ValueError:
+        return False
 
 
 def build_dependency_graph(rule_set: RuleSet) -> DependencyGraph:
@@ -86,7 +106,9 @@ def build_dependency_graph(rule_set: RuleSet) -> DependencyGraph:
         for element in consumer.body:
             if isinstance(element, TriplePatternElement):
                 patterns.append((element.pattern, is_run_once(consumer)))
-            elif isinstance(element, NegationElement) and not element.data_only:
+            elif isinstance(element, GroupElement) or (
+                isinstance(element, NegationElement) and not element.data_only
+            ):
                 patterns.extend(
                     (e.pattern, True)
                     for e in element.body

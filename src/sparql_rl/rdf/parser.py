@@ -669,7 +669,9 @@ class BaseParser:
         self.scanner = Scanner(text, source)
         self.triples: list[Triple] = []
         self._generated_bnode = 0
-        self._reserved_labels: set[str] = set(re.findall(r"_:([\w.-]+)", text))
+        # Reserve generated-looking labels even when a statement-ending dot
+        # immediately follows the label.
+        self._reserved_labels: set[str] = set(re.findall(r"_:(genid[0-9]+)", text))
 
     def new_bnode(self) -> BNode:
         """Create a fresh generated blank node label that avoids collisions."""

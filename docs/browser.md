@@ -9,10 +9,12 @@ Python wheel.
 
 The worker pins Pyodide 0.29.0. It loads the Pyodide build of `regex` 2024.11.6
 and installs pure-Python `rdflib==7.1.4` and `elementpath==5.1.4` before installing
-the project wheel with dependency resolution disabled. These versions satisfy the
+the project wheel. These versions satisfy the
 constraints in `pyproject.toml`.
 
 The browser adapter exposes `parse`, `check`, `explain`, `infer`, and `query`.
+The page displays the W3C Working Draft supported by the loaded wheel and
+includes examples of grouping, aggregation, and base-graph matching.
 Normal processor failures are returned as structured objects instead of Python
 tracebacks. Imports are resolved only from the JSON IRI-to-text mapping supplied
 by the page; the browser adapter does not read arbitrary filesystem paths and

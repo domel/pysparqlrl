@@ -41,7 +41,28 @@ class NegationElement:
     data_only: bool = False
 
 
-RuleElement = TriplePatternElement | FilterElement | AssignmentElement | NegationElement
+@dataclass(frozen=True)
+class AggregateAssignment:
+    variable: Variable
+    function: str
+    argument: Variable | None
+    distinct: bool = False
+
+
+@dataclass(frozen=True)
+class GroupElement:
+    keys: tuple[Variable, ...]
+    body: tuple["RuleElement", ...]
+    assignments: tuple[AggregateAssignment, ...]
+
+
+RuleElement = (
+    TriplePatternElement
+    | FilterElement
+    | AssignmentElement
+    | NegationElement
+    | GroupElement
+)
 
 
 @dataclass(frozen=True)
@@ -84,6 +105,15 @@ def has_blank(value: object) -> bool:
 
 
 def is_run_once(rule: Rule) -> bool:
-    return has_blank(rule.head) or any(
-        isinstance(x, AssignmentElement) for x in rule.body
+    return (
+        has_blank(rule.head)
+        or any(
+            isinstance(term, TripleTerm) and variables(term)
+            for triple in rule.head
+            for term in triple
+        )
+        or any(
+            isinstance(element, (AssignmentElement, GroupElement))
+            for element in rule.body
+        )
     )

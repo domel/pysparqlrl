@@ -13,6 +13,7 @@
     <div>
       <h1>SPARQL 1.2 RL Playground</h1>
       <p>Edit rules and run them locally in your browser.</p>
+      <a id="spec-draft" hidden></a>
     </div>
     <div class="runtime-panel" aria-live="polite">
       <span id="runtime-dot" class="status-dot" aria-hidden="true"></span>
@@ -54,6 +55,7 @@
         <details class="editor-help" id="rules-help">
           <summary>Rule syntax example</summary>
           <code>PREFIX : &lt;https://example.org/&gt;<br>RULE { ?person :knows ?friend } WHERE { ?person :colleague ?friend }</code>
+          <p>Use <code>GROUP BY</code> to aggregate matches. Use <code>WHERE GROUND</code> or <code>NOT GROUND</code> to match the original RDF data.</p>
         </details>
       </article>
 

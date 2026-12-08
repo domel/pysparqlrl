@@ -7,6 +7,7 @@ from sparql_rl.errors import ExpressionError
 from sparql_rl.model import (
     AssignmentElement,
     FilterElement,
+    GroupElement,
     NegationElement,
     Rule,
     RuleElement,
@@ -17,6 +18,7 @@ from sparql_rl.rdf.io import Graph, merge_graphs
 from sparql_rl.rdf.parser import IRI, BNode, Node, TripleTerm
 from sparql_rl.rdf.terms import is_rdf_triple, make_triple_term
 
+from .aggregates import evaluate_aggregate
 from .expressions import Context, ebv, evaluate
 from .matcher import SolutionMapping, graph_match
 
@@ -38,6 +40,14 @@ def evaluate_body(
                 for s in solutions
                 if not evaluate_body(element.body, graph, base_graph, [s], context)
             ]
+        elif isinstance(element, GroupElement):
+            solutions = [
+                result
+                for solution in solutions
+                for result in evaluate_group(
+                    element, evaluation_graph, base_graph, solution, context
+                )
+            ]
         else:
             updated = []
             for solution in solutions:
@@ -51,6 +61,33 @@ def evaluate_body(
                     continue
             solutions = updated
     return solutions
+
+
+def evaluate_group(
+    group: GroupElement,
+    graph: Graph,
+    base_graph: Graph,
+    incoming: SolutionMapping,
+    context: Context,
+) -> list[SolutionMapping]:
+    keys = tuple(dict.fromkeys(group.keys))
+    bound_keys = {key: incoming[key] for key in keys if key in incoming}
+    rows = evaluate_body(group.body, graph, base_graph, [bound_keys], context)
+    groups: dict[tuple[Node, ...], list[SolutionMapping]] = {(): []} if not keys else {}
+    for row in rows:
+        key_values = tuple(row[key] for key in keys)
+        groups.setdefault(key_values, []).append(row)
+    results = []
+    for key_values, members in groups.items():
+        try:
+            aggregates = {
+                assignment.variable: evaluate_aggregate(assignment, members, context)
+                for assignment in group.assignments
+            }
+        except ExpressionError:
+            continue
+        results.append({**incoming, **dict(zip(keys, key_values)), **aggregates})
+    return results
 
 
 def evaluate_rule(

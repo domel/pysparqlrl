@@ -18,17 +18,20 @@ from sparql_rl.imports import ImportResolver
 from sparql_rl.model import RuleSet, is_run_once
 from sparql_rl.rdf.io import Graph, merge_graphs, merge_triples, parse_data
 from sparql_rl.serialization import query_result_json, query_result_tsv
-from sparql_rl.spec_version import SPEC_DATE, __version__
+from sparql_rl.spec_version import SPEC_DATE, SPEC_NAME, SPEC_URL, __version__
 
 
 def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(
-        prog="sparql-rl", description="Standalone SPARQL 1.2 RL processor"
+        prog="sparql-rl",
+        description=f"Standalone {SPEC_NAME} processor",
+        epilog=f"W3C Working Draft {SPEC_DATE}\n{SPEC_URL}",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     root.add_argument(
         "--version",
         action="version",
-        version=f"sparql-rl {__version__}\nSPARQL 1.2 RL target: W3C Working Draft {SPEC_DATE}",
+        version=f"sparql-rl {__version__}\n{SPEC_NAME} target: W3C Working Draft {SPEC_DATE}",
     )
     commands = root.add_subparsers(dest="command", required=True)
     for command in ("infer", "query", "check", "parse", "explain"):

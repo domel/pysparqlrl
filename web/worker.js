@@ -54,14 +54,20 @@ async function initialize() {
   try {
     status("loading-sparql-rl");
     const browserModule = pyodide.pyimport("sparql_rl.browser");
+    const spec = pyodide.pyimport("sparql_rl.spec_version");
     handleRequest = browserModule.handle_request_json;
+    const specDate = spec.SPEC_DATE;
+    const specUrl = spec.SPEC_URL;
+    spec.destroy();
     self.postMessage({
       type: "ready",
       runtime: {
         pyodide: PYODIDE_VERSION,
         rdflib: RUNTIME_PACKAGES.rdflib,
         elementpath: RUNTIME_PACKAGES.elementpath,
-        regex: RUNTIME_PACKAGES.regex
+        regex: RUNTIME_PACKAGES.regex,
+        specDate,
+        specUrl
       }
     });
   } catch (error) {

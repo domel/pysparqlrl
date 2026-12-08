@@ -11,6 +11,7 @@ from sparql_rl.browser import (
     parse_text,
     query_text,
 )
+from sparql_rl.cli import main
 from sparql_rl.rdf.io import parse_data
 from sparql_rl.rdf.parser import IRI
 
@@ -130,3 +131,58 @@ def test_browser_adapter_matches_public_api():
     normal_query = query(RULES, DATA, "{?s <urn:q> ?o}")
     assert browser_query["boolean"] == normal_query.boolean
     assert len(browser_query["results"]["bindings"]) == len(normal_query.bindings)
+
+
+def test_group_and_ground_agree_between_cli_and_browser_worker(capsys):
+    rules = """PREFIX : <urn:demo:>
+DATA { :alice :status :manual }
+RULE { ?s :status :default } WHERE GROUND {
+    ?s a :Person NOT GROUND { ?s :status ?status }
+}
+RULE { :summary :count ?n } WHERE {
+    GROUP { ?s :status :default } [ ?n := COUNT(*) ]
+}"""
+    data = (
+        "@prefix : <urn:demo:> . :alice a :Person . :bob a :Person ; :status :manual ."
+    )
+    goal = "{ <urn:demo:summary> <urn:demo:count> ?n }"
+    request = {
+        "rules": rules,
+        "data": data,
+        "goal": goal,
+        "options": {"outputFormat": "nt"},
+    }
+
+    def run(action, *args):
+        response = json.loads(
+            handle_request_json(json.dumps(request | {"action": action}))
+        )
+        assert response["ok"], response
+        assert main([action, "-R", rules, "-D", data, *args]) == 0
+        return response["result"], capsys.readouterr().out
+
+    parsed, cli = run("parse")
+    assert parsed == json.loads(cli)
+    assert parsed["rules"][0]["data_only"] is True
+    assert parsed["rules"][1]["body"][0]["assignments"][0]["function"] == "COUNT"
+
+    checked, cli = run("check")
+    assert checked["strata"] == 2
+    assert "(2 strata)" in cli
+
+    explained, cli = run("explain", "--format", "json")
+    assert explained == json.loads(cli)
+    assert explained["dependencies"] == [
+        {"consumer": 2, "producer": 1, "label": "CLOSED"}
+    ]
+
+    inferred, cli = run("infer", "--output-format", "nt")
+    assert inferred["triples"] == 3
+    assert set(parse_data(inferred["data"], format="nt")) == set(
+        parse_data(cli, format="nt")
+    )
+
+    queried, cli = run("query", "--goal", goal, "--format", "json")
+    assert queried.pop("boolean") is True
+    assert queried == json.loads(cli)
+    assert queried["results"]["bindings"][0]["n"]["value"] == "1"
