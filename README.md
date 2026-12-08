@@ -4,6 +4,10 @@ A standalone Python library and command-line processor targeting
 [SPARQL 1.2 RL, W3C Working Draft 7 December 2026](https://www.w3.org/TR/2026/WD-sparql12-rl-20261207/).
 Requires Python 3.11 or later.
 
+The December draft adds `GROUP` and aggregates, renames base-graph matching to
+`WHERE GROUND` and `NOT GROUND`, and tightens variable and blank-node scope
+rules. See [December draft migration](#december-draft-migration) for examples.
+
 ## Install
 
 ```bash
@@ -19,7 +23,8 @@ python -m pip install -e '.[dev]'
 ```
 
 The installed command is `sparql-rl`. Every command also works as
-`python -m sparql_rl`. The package has no dependency on `rdf12conv`.
+`python -m sparql_rl`. Run `sparql-rl --version` to see the package version and
+the supported W3C draft. The package has no dependency on `rdf12conv`.
 
 You can also run the checkout directly through the Bash launcher:
 
@@ -36,18 +41,16 @@ first as above. It preserves the caller's working directory and CLI exit codes.
 
 ## Run in the browser
 
-A static Pyodide playground is available at
-[https://domel.github.io/pysparqlrl/](https://domel.github.io/pysparqlrl/). It runs
-the same `sparql_rl` Python implementation as the library and CLI inside a Web
-Worker, so parsing, validation, stratification, inference, and queries do not run
-on the UI thread. Normal rules, RDF data, and goals are processed locally in the
-browser; no Python installation or application backend is required.
+The [browser playground](https://domel.github.io/pysparqlrl/) runs the same
+Python engine as the CLI in a Pyodide Web Worker. It shows the W3C draft
+supported by the loaded package. Choose **Group and aggregate** or **Base graph
+matching** from **Example**, select **Load example**, and run **Infer** or
+**Query results**. Rules, data, and goals are processed locally in the browser.
 
 The playground exposes **Parse**, **Check**, **Explain**, **Infer**, and **Query**,
 supports local rule/RDF/goal files, base IRIs, RDF input/output format selection,
-query result tables, copying/downloading results, and bounded in-memory rule
-imports. Browser mode does not read arbitrary filesystem paths and the MVP does
-not fetch rule imports from the network. Browser memory limits apply.
+query result tables, and copying or downloading results. Supply rule imports
+as an in-memory JSON map from IRI to rule text. Browser memory limits apply.
 
 For local development, first stage the wheel and then serve the static directory:
 
@@ -129,8 +132,9 @@ Mix `-r/--rules FILE`, `-R/--rules-string TEXT`, `-d/--data FILE`, and
 `--rules-base`, `--data-base`, and `--goal-base` supply external base IRIs.
 Rule strings with relative IRIs require an explicit base.
 
-RDF input formats: `turtle`, `nt`, `rdfxml`, `jsonld`, `trig`, `nquads`.
-Use `--data-format` for file inputs and `--data-string-format` for strings.
+For RDF files, the CLI infers the input format from the extension. Use
+`--data-format` to explicitly select Turtle or N-Triples. For RDF strings,
+`--data-string-format` accepts `turtle`, `nt`, `rdfxml`, `jsonld`, `trig`, and `nquads`.
 Named graphs require `--dataset-policy union`; the default rejects them.
 RDF output formats: `turtle`, `nt`, `rdfxml`, `jsonld`. Turtle and N-Triples
 preserve RDF 1.2 triple terms and directional literals. The RDFLib serializers
@@ -158,25 +162,36 @@ Exit codes: 0 success/match, 1 no query match, 2 usage or file I/O error,
 Parsing, RDF term handling, validation, dependency analysis, expressions, matching,
 imports, and rule evaluation are separate modules. Positive rules run to a
 fixpoint within each stratum. Rules with `SET`, `GROUP`, head blank nodes, or
-head triple terms containing variables run once at stratum entry. Closed dependency cycles are rejected before inference starts.
+head triple terms containing variables run once at stratum entry. Closed
+dependency cycles are rejected before inference starts.
 `NOT` is stratified negation as failure. `WHERE GROUND` and `NOT GROUND` consult the
 base graph, so newly inferred triples and rule-set DATA do not enter those matches.
 Body solutions preserve multiplicity; head blank nodes are fresh per solution.
 Finite inverse and sequence paths, RDF collections, property lists, reification,
 annotations, and triple terms are lowered before static analysis.
 
-`GROUP` supports `COUNT` (including `DISTINCT`), `MIN`, `MAX`, and `SUM`.
-Use `BY` to retain grouping keys alongside the aggregate results:
+## December draft migration
 
-```sparql
-PREFIX : <urn:example:>
-RULE { ?team :memberCount ?count }
-WHERE { GROUP BY ?team { ?team :member ?person } [ ?count := COUNT(*) ] }
+Replace `WHERE DATA` with `WHERE GROUND` and `NOT DATA` with `NOT GROUND`.
+Standalone `DATA { ... }` blocks keep their syntax and contribute triples to
+the evaluation and inference graphs.
+
+`GROUP` supports `COUNT` (including `DISTINCT`), `MIN`, `MAX`, and `SUM`.
+Use `BY` to retain grouping keys alongside the aggregate results. This
+example counts team members from the original RDF input.
+
+```bash
+sparql-rl infer \
+  -R 'PREFIX : <urn:example:>
+      RULE { ?team :memberCount ?count } WHERE GROUND {
+        GROUP BY ?team { ?team :member ?person } [ ?count := COUNT(*) ]
+      }' \
+  -D '@prefix : <urn:example:> . :teamA :member :alice, :bob .' -f nt
 ```
 
-For rule sets written against the September draft, replace `WHERE DATA` with
-`WHERE GROUND` and `NOT DATA` with `NOT GROUND`. Standalone `DATA { ... }` blocks
-keep their syntax.
+`sparql-rl check` checks the updated scoping rules. A name local to a
+`NOT` or `GROUP` pattern cannot be reused in a later scope. Within a rule body,
+each blank-node label must stay in one block of adjacent triple patterns.
 
 ## Imports and functions
 
@@ -199,11 +214,10 @@ restrictions. JSON-LD remote contexts and XML entity declarations are rejected.
 Regular expression operations have a 100 ms timeout per call; failure removes
 the current solution. Custom function IRIs use an explicit registry.
 
-## Tests and current status
+## Tests and conformance
 
 ```bash
 ruff check .
-ruff format --check .
 mypy src/sparql_rl
 pytest
 pytest -m w3c
@@ -211,9 +225,6 @@ pytest --cov=sparql_rl --cov-report=term-missing
 ```
 
 Official manifests and fixtures are pinned in `tests/conformance/vendor`, so test
-runs do not need network access. All 203 SPARQL-RL cases pass: syntax 139,
-well-formedness 8, stratification 10, eval 35, eval2 6, examples 5. The reused RDF
-parser is additionally tested against 518 official RDF syntax/evaluation cases.
-See [conformance notes](docs/conformance.md) for provenance, scope, and limitations.
-Passing these tests does not establish complete coverage of every Working Draft
-semantic requirement.
+runs do not need network access. All 394 pinned SPARQL-RL cases and 518 RDF
+syntax and evaluation cases pass. The [conformance notes](docs/conformance.md)
+record the fixture revisions, results by category, and limits of coverage.
