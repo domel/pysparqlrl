@@ -1,0 +1,26 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "files": [
+          "web/index.html"
+        ],
+        "createdAt": "2026-12-08T21:06:58.884Z",
+        "reason": "Typography review: preserve the existing readable typography of the developer playground. This HTML finding follows the linked stylesheet and does not identify a separate problem."
+      },
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "files": [
+          "web/style.css"
+        ],
+        "createdAt": "2026-12-08T21:06:58.894Z",
+        "reason": "Typography review: Inter is an optional installed font in the existing developer playground, with system font fallbacks and no font download. No readability issue was identified."
+      }
+    ]
+  }
+}
