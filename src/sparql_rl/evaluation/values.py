@@ -21,7 +21,14 @@ def literal_kind(node: Literal) -> str:
     if node.datatype == XSD_NS + "boolean":
         boolean_value(node)
         return "boolean"
-    for name in ("dateTime", "date", "time", "duration", "dayTimeDuration", "yearMonthDuration"):
+    for name in (
+        "dateTime",
+        "date",
+        "time",
+        "duration",
+        "dayTimeDuration",
+        "yearMonthDuration",
+    ):
         if node.datatype == XSD_NS + name:
             temporal_value(name, node.value)
             return name
@@ -66,6 +73,13 @@ def same_value(a: Node, b: Node) -> bool:
         )
     if kind_a == "boolean":
         return boolean_value(a) == boolean_value(b)
-    if kind_a in {"dateTime", "date", "time", "duration", "dayTimeDuration", "yearMonthDuration"}:
+    if kind_a in {
+        "dateTime",
+        "date",
+        "time",
+        "duration",
+        "dayTimeDuration",
+        "yearMonthDuration",
+    }:
         return temporal_value(kind_a, a.value) == temporal_value(kind_b, b.value)
     return a == b

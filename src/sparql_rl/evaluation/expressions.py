@@ -37,6 +37,7 @@ from .datatypes import (
     floating_lexical,
     number,
     numeric_function,
+    numeric_result,
     promoted,
     temporal_value,
     unary_numeric,
@@ -79,7 +80,7 @@ def literal(value: object) -> Literal:
     if isinstance(value, float):
         return Literal(floating_lexical(value), datatype=XSD_NS + "double")
     if isinstance(value, Decimal):
-        return Literal(str(value), datatype=XSD_NS + "decimal")
+        return numeric_result(value, XSD_NS + "decimal")
     return Literal(str(value))
 
 
@@ -114,11 +115,19 @@ def equal(a: Node, b: Node) -> bool:
             return operator.eq(*promoted(a, b))
         if a.datatype == b.datatype == XSD_NS + "boolean":
             return ebv(a) == ebv(b)
-            temporal_types = {XSD_NS + name for name in (
-                "dateTime", "date", "time", "duration", "dayTimeDuration", "yearMonthDuration"
-            )}
+            temporal_types = {
+                XSD_NS + name
+                for name in (
+                    "dateTime",
+                    "date",
+                    "time",
+                    "duration",
+                    "dayTimeDuration",
+                    "yearMonthDuration",
+                )
+            }
             if a.datatype == b.datatype and a.datatype in temporal_types:
-                name = a.datatype[len(XSD_NS):]
+                name = a.datatype[len(XSD_NS) :]
                 return temporal_value(name, a.value) == temporal_value(name, b.value)
     return same_value(a, b)
 
@@ -244,12 +253,24 @@ def _evaluate(
                 return literal(compare(*promoted(a, b)))
             if a.datatype == b.datatype == XSD_NS + "boolean":
                 return literal(compare(boolean_value(a), boolean_value(b)))
-            temporal_types = {XSD_NS + name for name in (
-                "dateTime", "date", "time", "duration", "dayTimeDuration", "yearMonthDuration"
-            )}
+            temporal_types = {
+                XSD_NS + name
+                for name in (
+                    "dateTime",
+                    "date",
+                    "time",
+                    "duration",
+                    "dayTimeDuration",
+                    "yearMonthDuration",
+                )
+            }
             if a.datatype == b.datatype and a.datatype in temporal_types:
-                name = a.datatype[len(XSD_NS):]
-                return literal(compare(temporal_value(name, a.value), temporal_value(name, b.value)))
+                name = a.datatype[len(XSD_NS) :]
+                return literal(
+                    compare(
+                        temporal_value(name, a.value), temporal_value(name, b.value)
+                    )
+                )
         return literal(compare(require_xsd_string(a), require_xsd_string(b)))
     if op == "SAMETERM":
         return literal(a == values[1])

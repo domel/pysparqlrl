@@ -122,7 +122,8 @@ def numeric_result(value: Decimal | float, datatype: str) -> Literal:
         if datatype == XSD_NS + "float":
             floating = binary32(floating)
         return Literal(floating_lexical(floating), datatype=datatype)
-    return Literal(str(value), datatype=datatype)
+    text = format(value, "f") if isinstance(value, Decimal) else str(value)
+    return Literal(text, datatype=datatype)
 
 
 def unary_numeric(op: str, node: Node) -> Literal:
@@ -215,7 +216,7 @@ def arithmetic(op: str, a: Node, b: Node) -> Literal:
         + 3,
     )
     with localcontext(Context(prec=precision)):
-        return Literal(str(function(dx, dy)), datatype=XSD_NS + "decimal")
+        return numeric_result(function(dx, dy), XSD_NS + "decimal")
 
 
 def datetime_parts(text: str) -> tuple[datetime, Decimal]:
@@ -266,7 +267,14 @@ def temporal_value(name: str, text: str):
 
 
 def validate_temporal(name: str, text: str) -> None:
-    if name in {"dateTime", "date", "time", "duration", "dayTimeDuration", "yearMonthDuration"}:
+    if name in {
+        "dateTime",
+        "date",
+        "time",
+        "duration",
+        "dayTimeDuration",
+        "yearMonthDuration",
+    }:
         temporal_value(name, text)
     else:
         date_part = (
