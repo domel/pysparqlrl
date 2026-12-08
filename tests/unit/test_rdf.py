@@ -14,6 +14,8 @@ def test_merge_blank_nodes():
 
 
 def test_graph_indexes_stay_consistent():
+    from itertools import product
+
     from sparql_rl.rdf.parser import IRI
 
     graph = parse_data("<urn:a> <urn:p> <urn:b> . <urn:c> <urn:p> <urn:d> .")
@@ -23,6 +25,17 @@ def test_graph_indexes_stay_consistent():
     assert list(graph.triples(triple)) == [triple]
     assert len(list(graph.triples((None, IRI("urn:p"), None)))) == 2
     assert not list(graph.triples((None, IRI("urn:absent"), None)))
+    for mask in product((False, True), repeat=3):
+        pattern = tuple(term if bound else None for term, bound in zip(triple, mask))
+        expected = [
+            row
+            for row in graph
+            if all(
+                wanted is None or wanted == actual
+                for wanted, actual in zip(pattern, row)
+            )
+        ]
+        assert list(graph.triples(pattern)) == expected
 
 
 def test_rdflib_and_serialization_formats():

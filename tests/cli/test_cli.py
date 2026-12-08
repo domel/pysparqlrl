@@ -288,3 +288,22 @@ def test_bash_launcher_prefers_active_path_python(tmp_path, active_name):
     )
     assert result.returncode == 0, result.stderr
     assert len(parse_data(result.stdout)) == 1
+
+
+def test_stats_reports_inference_and_goal_matches_without_changing_stdout(capsys):
+    for command, args in (
+        ("infer", []),
+        ("query", ["--goal", "{?s <urn:q> ?o}", "--format", "boolean"]),
+    ):
+        assert main([command, "-R", RULES, "-D", DATA, *args, "--stats"]) == 0
+        captured = capsys.readouterr()
+        stats = json.loads(captured.err)
+        assert stats["base_triples"] == 1
+        assert stats["inferred_triples"] == 1
+        assert stats["rounds_per_stratum"] == [2]
+        assert stats["rule_evaluations"] == 2
+        assert stats["triple_pattern_matches"] == (2 if command == "query" else 1)
+        if command == "query":
+            assert captured.out.strip() == "true"
+        else:
+            assert len(parse_data(captured.out)) == 1

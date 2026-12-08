@@ -54,14 +54,19 @@ the expression space. The following areas need further conformance expansion:
   differences between the syntax translator and matching engine.
 - RDF 1.2 coverage for RDFLib-backed JSON-LD, RDF/XML, TriG, and N-Quads adapters;
   Turtle/N-Triples use the independent RDF 1.2 parser.
-- Rule-set evaluation uses an indexed reference fixpoint algorithm, without
-  semi-naive evaluation or disk-backed storage.
+- Strata whose general rules have only triple patterns use semi-naive
+  evaluation. The evaluator joins each new batch of triples with existing data.
+  Other strata use the reference fixpoint loop. Run-once rules use the same
+  evaluation in both paths. Graphs and indexes are stored in memory.
 
 Unknown extension functions are expression errors unless registered. Remote
 imports are denied by default; when enabled, redirects are deliberately rejected.
 Serialization is not canonical. Parse diagnostics expose the lowered model,
-not a lossless source-preserving concrete syntax tree. CLI statistics currently
-report elapsed time and exit status, not per-rule execution counters.
+not a lossless source-preserving concrete syntax tree. The `--stats` JSON reports
+separate inference and command times. The inference count includes `DATA`
+triples absent from the base. The match count includes successful intermediate
+pattern matches, including goal matches for `query`. Round counts cover general
+rules and include the final pass that derives nothing where applicable.
 
 Integer arithmetic uses arbitrary-precision integers. Decimal addition,
 subtraction, and multiplication use operand-sized precision; division uses at

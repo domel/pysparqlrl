@@ -7,7 +7,14 @@ from dataclasses import asdict
 from pathlib import Path
 from time import perf_counter
 
-from sparql_rl import infer, parse_rules, prepare_rules, query, validate_rules
+from sparql_rl import (
+    EvaluationStats,
+    infer,
+    parse_rules,
+    prepare_rules,
+    query,
+    validate_rules,
+)
 from sparql_rl.errors import (
     ImportResolutionError,
     ParseError,
@@ -155,10 +162,12 @@ def read_data(args: argparse.Namespace) -> Graph:
         )
         for t in args.data_string
     )
-    return merge_graphs(graphs)
+    return graphs[0] if len(graphs) == 1 else merge_graphs(graphs)
 
 
-def execute(args: argparse.Namespace) -> tuple[str, int]:
+def execute(
+    args: argparse.Namespace, stats: EvaluationStats | None = None
+) -> tuple[str, int]:
     rules = read_rules(args)
     if args.command == "parse":
         return json.dumps(asdict(rules), ensure_ascii=False, indent=2), 0
@@ -228,16 +237,16 @@ def execute(args: argparse.Namespace) -> tuple[str, int]:
         print(f"RDF input error: {error}", file=sys.stderr)
         return "", 7
     if args.command == "infer":
-        return infer(prepared, data, include_base=args.include_base).serialize(
-            args.output_format
-        ), 0
+        return infer(
+            prepared, data, include_base=args.include_base, stats=stats
+        ).serialize(args.output_format), 0
     goal = read_text(args.goal_file) if args.goal_file else args.goal
     base = args.goal_base or (
         Path(args.goal_file).resolve().as_uri()
         if args.goal_file and args.goal_file != "-"
         else None
     )
-    result = query(prepared, data, goal, goal_base_iri=base)
+    result = query(prepared, data, goal, goal_base_iri=base, stats=stats)
     if args.format == "boolean":
         output = "true" if result.boolean else "false"
     elif args.format == "json":
@@ -270,11 +279,20 @@ def main(argv: list[str] | None = None) -> int:
         root.error("stdin may only be consumed by one input")
     try:
         started = perf_counter()
-        output, code = execute(args)
+        stats = (
+            EvaluationStats()
+            if args.stats and args.command in {"infer", "query"}
+            else None
+        )
+        output, code = execute(args, stats)
         if args.stats:
             print(
                 json.dumps(
-                    {"elapsed_seconds": perf_counter() - started, "exit_code": code}
+                    {
+                        "elapsed_seconds": perf_counter() - started,
+                        "exit_code": code,
+                        **(asdict(stats) if stats is not None else {}),
+                    }
                 ),
                 file=sys.stderr,
             )

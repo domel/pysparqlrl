@@ -2,6 +2,7 @@
 
 from .analysis import PreparedRuleSet
 from .api import QueryResult, infer, prepare_rules, query
+from .evaluation.engine import EvaluationStats
 from .evaluation.expressions import FunctionRegistry
 from .imports import ImportResolver, MappingImportResolver
 from .model import Rule, RuleSet, Variable
@@ -13,6 +14,7 @@ from .validation import validate_rules
 __all__ = [
     "IRI",
     "BNode",
+    "EvaluationStats",
     "FunctionRegistry",
     "Graph",
     "ImportResolver",

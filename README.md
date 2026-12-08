@@ -151,7 +151,10 @@ have `its:dir`.
 `parse` prints the lowered model (`--ast`, `--normalized`, and `--json` are
 accepted diagnostic views of that model). `explain --format text|json|dot`
 reports dependencies, run-once classification, strata, and DATA counts.
-`--stats` writes elapsed time and exit status as JSON to stderr.
+`--stats` writes a JSON report to stderr. For `infer` and `query`, it includes
+inference time, input and inferred triple counts, rule evaluations, successful
+triple-pattern matches, and the number of fixpoint rounds in each stratum.
+`infer` and `query` also accept a reusable `EvaluationStats` object via `stats=`.
 
 Exit codes: 0 success/match, 1 no query match, 2 usage or file I/O error,
 3 rule syntax, 4 well-formedness, 5 stratification, 6 imports, 7 RDF input.

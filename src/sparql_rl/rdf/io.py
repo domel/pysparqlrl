@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Iterable, Iterator
+from itertools import chain
 from uuid import uuid4
 from xml.sax import SAXParseException
 
@@ -28,6 +29,7 @@ class Graph:
     def __init__(self, triples: Iterable[Triple] = ()):
         self._triples: dict[RDFTriple, None] = {}
         self._indexes: tuple[dict[Node, dict[Triple, None]], ...] = ({}, {}, {})
+        self._by_subject_predicate: dict[tuple[Node, Node], dict[Triple, None]] = {}
         self.update(triples)
 
     def __iter__(self) -> Iterator[RDFTriple]:
@@ -49,6 +51,7 @@ class Graph:
         self._triples[triple] = None
         for index, term in zip(self._indexes, triple):
             index.setdefault(term, {})[triple] = None
+        self._by_subject_predicate.setdefault(triple[:2], {})[triple] = None
 
     def update(self, triples: Iterable[Triple]) -> None:
         for triple in triples:
@@ -57,20 +60,25 @@ class Graph:
     def triples(
         self, pattern: tuple[Node | None, Node | None, Node | None]
     ) -> Iterator[Triple]:
+        s, p, o = pattern
+        if s is not None and p is not None:
+            if o is not None and isinstance(p, IRI):
+                triple = (s, p, o)
+                return iter((triple,)) if triple in self else iter(())
+            if o is not None:
+                return iter(())
+            return iter(self._by_subject_predicate.get((s, p), ()))
         buckets = [
             index.get(term, {})
             for index, term in zip(self._indexes, pattern)
             if term is not None
         ]
-        candidates = min(buckets, key=len) if buckets else self._triples
-        return (
-            triple
-            for triple in candidates
-            if all(
-                wanted is None or wanted == actual
-                for wanted, actual in zip(pattern, triple)
-            )
-        )
+        if not buckets:
+            return iter(self._triples)
+        candidates = min(buckets, key=len)
+        if len(buckets) == 1:
+            return iter(candidates)
+        return (triple for triple in candidates if all(triple in b for b in buckets))
 
     def serialize(self, format: str = "turtle") -> str:
         if format in {"turtle", "ttl", "nt", "ntriples"}:
@@ -87,6 +95,22 @@ class Graph:
         for subject, predicate, obj in self:
             graph.add((to_rdflib(subject), to_rdflib(predicate), to_rdflib(obj)))
         return graph.serialize(format=formats[format])
+
+
+class DisjointGraphUnion:
+    """Read-only view of two graphs whose triples do not overlap."""
+
+    def __init__(self, first: Graph, second: Graph):
+        self.first = first
+        self.second = second
+
+    def __contains__(self, triple: object) -> bool:
+        return triple in self.first or triple in self.second
+
+    def triples(
+        self, pattern: tuple[Node | None, Node | None, Node | None]
+    ) -> Iterator[Triple]:
+        return chain(self.first.triples(pattern), self.second.triples(pattern))
 
 
 def parse_data(
